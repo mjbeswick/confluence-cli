@@ -185,18 +185,32 @@ fn run_read(profile_flag: Option<&str>, page_id: &str, format: &str, json_mode: 
     }
     let format = format.trim().to_ascii_lowercase();
     match format.as_str() {
-        "storage" | "html" => {
+        "storage" | "html" | "text" => {
             let profile = config::load_profile(profile_flag)?;
             let client = client::Client::new(&profile)?;
             let id = client::extract_page_id(page_id)?;
-            println!("{}", client.read_storage_body(&id)?);
+            let body = client.read_storage_body(&id)?;
+            if format == "text" {
+                // Uses the html2text crate, not Node's html-to-text: output differs in spacing and link/table layout.
+                println!("{}", html_to_text(&body));
+            } else {
+                println!("{body}");
+            }
             Ok(())
         }
-        "text" | "markdown" => Err(format!(
-            "read --format {format} is not yet ported to the Rust CLI. Use --format storage or --format html."
-        )),
+        "markdown" => Err(
+            "read --format markdown is not yet ported to the Rust CLI. Use --format storage, html, or text.".to_string(),
+        ),
         other => Err(format!("Invalid format \"{other}\". Valid: html, text, storage, markdown")),
     }
+}
+
+/// Render storage HTML as plain text, wrapped at 80 columns (Node used wordwrap 80).
+fn html_to_text(html: &str) -> String {
+    html2text::from_read_with_decorator(html.as_bytes(), 80, html2text::render::TrivialDecorator::new())
+        .unwrap_or_else(|_| html.to_string())
+        .trim_end()
+        .to_string()
 }
 
 fn value_to_string(value: &Value) -> String {
