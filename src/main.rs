@@ -1,4 +1,8 @@
+mod client;
+mod config;
+
 use clap::{Parser, Subcommand};
+use serde_json::{json, Value};
 
 /// CLI tool for Atlassian Confluence
 #[derive(Parser)]
@@ -135,9 +139,63 @@ enum Command {
     Stats,
 }
 
+/// `info`: page metadata. Text output matches the Node CLI; `--json` emits a subset of its fields.
+fn run_info(profile_flag: Option<&str>, page_id: &str, json_mode: bool) -> Result<(), String> {
+    let profile = config::load_profile(profile_flag)?;
+    let client = client::Client::new(&profile)?;
+    let id = client::extract_page_id(page_id)?;
+    let raw = client.get_content(&id, "space,history,version,ancestors")?;
+
+    let title = raw.get("title").and_then(Value::as_str).unwrap_or("");
+    let page_type = raw.get("type").and_then(Value::as_str).unwrap_or("");
+    let status = raw.get("status").and_then(Value::as_str).unwrap_or("");
+    let space_name = raw.pointer("/space/name").and_then(Value::as_str);
+    let space_key = raw.pointer("/space/key").and_then(Value::as_str);
+    let version = raw.pointer("/version/number").cloned().unwrap_or(Value::Null);
+
+    if json_mode {
+        let out = json!({
+            "id": raw.get("id").cloned().unwrap_or(Value::Null),
+            "title": title,
+            "type": page_type,
+            "status": status,
+            "spaceKey": space_key,
+            "version": version,
+        });
+        println!("{out}");
+        return Ok(());
+    }
+
+    println!("Page Information:");
+    println!("Title: {title}");
+    println!("ID: {}", raw.get("id").map(value_to_string).unwrap_or_default());
+    println!("Type: {page_type}");
+    println!("Status: {status}");
+    if let (Some(name), Some(key)) = (space_name, space_key) {
+        println!("Space: {name} ({key})");
+    }
+    Ok(())
+}
+
+fn value_to_string(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
 fn main() {
-    // Each command is a placeholder until its Node counterpart is ported.
-    let _cli = Cli::parse();
-    eprintln!("not yet implemented: this Rust port is in progress");
-    std::process::exit(2);
+    let cli = Cli::parse();
+    let profile = cli.profile.as_deref();
+    let result = match &cli.command {
+        Command::Info { page_id } => run_info(profile, page_id, cli.json),
+        _ => {
+            eprintln!("not yet implemented: this Rust port is in progress");
+            std::process::exit(2);
+        }
+    };
+    if let Err(message) = result {
+        eprintln!("Error: {message}");
+        std::process::exit(1);
+    }
 }
