@@ -177,6 +177,28 @@ fn run_info(profile_flag: Option<&str>, page_id: &str, json_mode: bool) -> Resul
     Ok(())
 }
 
+/// `read`: page body. Only `storage` and `html` are ported; `text` and `markdown`
+/// need the converters and fail explicitly until they are.
+fn run_read(profile_flag: Option<&str>, page_id: &str, format: &str, json_mode: bool) -> Result<(), String> {
+    if json_mode {
+        return Err("--json is not supported by \"read\".".to_string());
+    }
+    let format = format.trim().to_ascii_lowercase();
+    match format.as_str() {
+        "storage" | "html" => {
+            let profile = config::load_profile(profile_flag)?;
+            let client = client::Client::new(&profile)?;
+            let id = client::extract_page_id(page_id)?;
+            println!("{}", client.read_storage_body(&id)?);
+            Ok(())
+        }
+        "text" | "markdown" => Err(format!(
+            "read --format {format} is not yet ported to the Rust CLI. Use --format storage or --format html."
+        )),
+        other => Err(format!("Invalid format \"{other}\". Valid: html, text, storage, markdown")),
+    }
+}
+
 fn value_to_string(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
@@ -189,6 +211,7 @@ fn main() {
     let profile = cli.profile.as_deref();
     let result = match &cli.command {
         Command::Info { page_id } => run_info(profile, page_id, cli.json),
+        Command::Read { page_id, format } => run_read(profile, page_id, format, cli.json),
         _ => {
             eprintln!("not yet implemented: this Rust port is in progress");
             std::process::exit(2);

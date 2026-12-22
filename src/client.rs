@@ -67,6 +67,18 @@ impl Client {
     pub fn get_content(&self, page_id: &str, expand: &str) -> Result<Value, String> {
         self.get_json(&format!("/content/{page_id}"), &[("expand", expand)])
     }
+
+    /// Return the storage-format body of a page (Node `readPage` with `storage`/`html`).
+    pub fn read_storage_body(&self, page_id: &str) -> Result<String, String> {
+        let content = self.get_content(page_id, "body.storage")?;
+        content
+            .pointer("/body/storage/value")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| {
+                format!("Page {page_id} has no readable body (it may be a folder or an unsupported content type).")
+            })
+    }
 }
 
 /// Resolve a page ID or Confluence page URL to its numeric ID.
